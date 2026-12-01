@@ -30,7 +30,13 @@ import (
 )
 
 const (
+	// Traefik v2+/v3: servers scheme for Kubernetes Ingress provider.
 	TRAEFIK_SERVICE_SCHEME = "traefik.ingress.kubernetes.io/service.serversscheme"
+	// Traefik 1.7: backend protocol between Traefik and Service endpoints.
+	// Older onecloud clusters still run traefik-ingress-controller 1.x; without
+	// this annotation Traefik defaults to HTTP and aiproxy (enable_ssl) returns
+	// "Client sent an HTTP request to an HTTPS server."
+	TRAEFIK_SERVICE_PROTOCOL = "traefik.ingress.kubernetes.io/protocol"
 )
 
 type aiProxyManager struct {
@@ -88,12 +94,20 @@ func (m *aiProxyManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha
 }
 
 func (m *aiProxyManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) []*corev1.Service {
-	svcs := m.newSinglePortService(v1alpha1.AiProxyComponentType, oc, oc.Spec.AiProxy.Service.InternalOnly, int32(oc.Spec.AiProxy.Service.NodePort), int32(cfg.AiProxy.Port), oc.Spec.AiProxy.SlaveReplicas > 0)
+	// Port MUST be named "https" (or https-*). Traefik 1.x ignores many scheme
+	// annotations on old Kubernetes and picks backend protocol from the port name;
+	// name "api" makes it speak plain HTTP to enable_ssl aiproxy and yields
+	// "Client sent an HTTP request to an HTTPS server."
+	ports := []corev1.ServicePort{
+		NewServiceNodePort("https", oc.Spec.AiProxy.Service.InternalOnly, int32(oc.Spec.AiProxy.Service.NodePort), int32(cfg.AiProxy.Port)),
+	}
+	svcs := m.newNodePortService(v1alpha1.AiProxyComponentType, oc, oc.Spec.AiProxy.Service.InternalOnly, ports, oc.Spec.AiProxy.SlaveReplicas > 0)
 	for _, svc := range svcs {
 		if svc.Annotations == nil {
 			svc.Annotations = map[string]string{}
 		}
 		svc.Annotations[TRAEFIK_SERVICE_SCHEME] = "https"
+		svc.Annotations[TRAEFIK_SERVICE_PROTOCOL] = "https"
 	}
 	return svcs
 }
