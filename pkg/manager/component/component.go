@@ -1424,6 +1424,13 @@ func (m *ComponentManager) syncPVC(oc *v1alpha1.OnecloudCluster, f cloudComponen
 	if !inPV {
 		return nil
 	}
+	// A disabled component runs no pod, so it needs no volume. Creating the
+	// claim anyway leaves an unbound PVC behind, and on clusters that forbid
+	// PVCs the failed create stops the sync of every later component. An
+	// existing claim is left alone: it may still hold the component's data.
+	if f.IsDisabled(oc) {
+		return nil
+	}
 	pvcFactory := f.getPVC
 	ns := oc.GetNamespace()
 	newPvc, err := pvcFactory(oc, zone)
