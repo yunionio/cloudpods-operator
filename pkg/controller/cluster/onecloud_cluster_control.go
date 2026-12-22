@@ -116,8 +116,25 @@ func (occ *defaultClusterControl) updateOnecloudCluster(oc *v1alpha1.OnecloudClu
 		return errors.Wrap(err, "Sync etcd")
 	}
 
+	// Keystone is synced first and unconditionally: its SystemInit (syncPhase)
+	// seeds the keystone common service config -- api_server, built from the
+	// cluster load balancer endpoint with an empty-endpoint check -- via
+	// SyncServiceConfig, which only adds missing keys. Its RunWithSession also
+	// blocks the remaining components until keystone is ready, so no service
+	// starts before the common config is seeded, and a service upload cannot
+	// block the seed (SyncServiceConfig adds the missing api_server regardless
+	// of what a service already uploaded). On the first reconcile of a fresh
+	// install keystone is not deployed yet: its Deployment is created here and
+	// the reconcile requeues until keystone is up.
+	if err := occ.reconcileComponent(oc, components.Keystone()); err != nil {
+		if !controller.StopServices {
+			return errors.Wrap(err, "sync keystone")
+		}
+		log.Warningf("Stop service error: %v", err)
+	}
+
 	for _, component := range []manager.Manager{
-		components.Keystone(),
+		// components.Keystone(), synced above, before the other components
 		// components.Influxdb(),
 		components.VictoriaMetrics(),
 		components.Telegraf(),

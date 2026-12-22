@@ -1,20 +1,17 @@
 package component
 
 import (
-	"path"
-
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"yunion.io/x/onecloud/pkg/cloudcommon/options"
 	"yunion.io/x/onecloud/pkg/mcclient"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/constants"
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type suggestionManager struct {
@@ -63,43 +60,19 @@ func (m *suggestionManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v
 }
 
 func (m *suggestionManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(
-		man, v1alpha1.SuggestionComponentType,
-		constants.ServiceNameSuggestion, constants.ServiceTypeSuggestion,
-		man.GetCluster().Spec.Suggestion.Service.NodePort, "")
+	return component.NewSuggestion().GetPhaseControl(man)
 }
 
 func (m *suggestionManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) []*corev1.Service {
 	return m.newSinglePortService(v1alpha1.SuggestionComponentType, oc, oc.Spec.Suggestion.Service.InternalOnly, int32(oc.Spec.Suggestion.Service.NodePort), int32(constants.SuggestionPort), oc.Spec.Suggestion.SlaveReplicas > 0)
 }
 
-type suggestionOptions struct {
-	options.CommonOptions
-	options.DBOptions
-}
-
 func (m *suggestionManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &suggestionOptions{}
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeSuggestion); err != nil {
+	opt, err := component.NewSuggestion().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.Suggestion
 
-	switch oc.Spec.GetDbEngine(oc.Spec.Suggestion.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-	opt.AutoSyncTable = true
-	opt.SslCertfile = path.Join(constants.CertDir, constants.ServiceCertName)
-	opt.SslKeyfile = path.Join(constants.CertDir, constants.ServiceKeyName)
-	opt.Port = constants.SuggestionPort
 	return m.newServiceConfigMap(v1alpha1.SuggestionComponentType, "", oc, opt), false, nil
 }
 

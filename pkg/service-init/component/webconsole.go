@@ -1,13 +1,10 @@
 package component
 
 import (
-	"fmt"
-
 	"yunion.io/x/onecloud/pkg/webconsole/options"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/constants"
 	"yunion.io/x/onecloud-operator/pkg/controller"
-	"yunion.io/x/onecloud-operator/pkg/util/dbutil"
 	"yunion.io/x/onecloud-operator/pkg/util/option"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
@@ -58,10 +55,7 @@ func (r webconsole) GetConfig(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.Oneclo
 
 	opt.IpmitoolPath = "/usr/sbin/ipmitool"
 	opt.EnableAutoLogin = true
-	address := oc.Spec.LoadBalancerEndpoint
 	opt.Port = constants.WebconsolePort
-	// opt.ApiServer = fmt.Sprintf("https://%s:%d", address, constants.WebconsolePort)
-	opt.ApiServer = fmt.Sprintf("https://%s", dbutil.FormatHost(address))
 
 	return opt, nil
 }
