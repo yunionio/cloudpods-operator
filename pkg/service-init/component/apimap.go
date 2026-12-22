@@ -10,6 +10,10 @@ import (
 	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
+func init() {
+	RegisterComponent(NewAPIMap())
+}
+
 type apiMap struct {
 	*baseService
 }

@@ -18,15 +18,14 @@ import (
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"yunion.io/x/onecloud/pkg/llm/options"
 	"yunion.io/x/onecloud/pkg/mcclient"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/constants"
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type llmManager struct {
@@ -75,29 +74,14 @@ func (m *llmManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v1alpha1
 }
 
 func (m *llmManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return man.LLM()
+	return component.NewLLM().GetPhaseControl(man)
 }
 
 func (m *llmManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &options.Options
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeLLM); err != nil {
+	opt, err := component.NewLLM().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.LLM
-
-	switch oc.Spec.GetDbEngine(oc.Spec.LLM.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-	opt.Port = config.Port
-	opt.AutoSyncTable = true
 
 	return m.newServiceConfigMap(v1alpha1.LLMComponentType, "", oc, opt), false, nil
 }

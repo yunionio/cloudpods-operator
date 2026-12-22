@@ -34,7 +34,6 @@ import (
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/klog"
 
-	"yunion.io/x/jsonutils"
 	"yunion.io/x/log"
 	errorswrap "yunion.io/x/pkg/errors"
 	"yunion.io/x/pkg/utils"
@@ -48,6 +47,7 @@ import (
 	"yunion.io/x/onecloud-operator/pkg/manager"
 	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/k8sutil"
+	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
 )
 
 type ComponentManager struct {
@@ -226,6 +226,52 @@ func (m *ComponentManager) syncIngress(
 	return nil
 }
 
+// syncServiceConfig seeds the options which are explicitly set by the
+// operator into the keystone service config. Each option is written only
+// once, when it is missing from the current config: afterwards the value
+// belongs to the user, who can change it through climc service-config-edit
+// without the operator resetting it on the next reconcile. Options that are
+// not set by the operator are left untouched. It is only called for enabled
+// components: a disabled component has no running service, so its keystone
+// service record and service config must not be created or updated
+// (EnsureService would create the service record with enabled: true even
+// without any endpoint or deployment).
+func (m *ComponentManager) syncServiceConfig(
+	oc *v1alpha1.OnecloudCluster,
+	cType v1alpha1.ComponentType,
+	clustercfg *v1alpha1.OnecloudClusterConfig,
+) error {
+	svcName, svcType, ok := component.GetServiceConfigTarget(cType)
+	if !ok {
+		return nil
+	}
+	if svcType == "" {
+		// The component's service calls StartOptionManager with an empty
+		// service type (esxi-agent, host, host-deployer): it loads only the
+		// common service config, which keystone's SystemInit seeds. The
+		// operator-set options stay in the local ConfigMap.
+		return nil
+	}
+	cpnt := component.GetComponent(cType)
+	if cpnt == nil {
+		return nil
+	}
+	opt, err := cpnt.GetConfig(oc, clustercfg)
+	if err != nil {
+		return errorswrap.Wrapf(err, "get %q config", cType)
+	}
+	_, _, remote := component.SplitConfig(opt)
+	if remote.Length() == 0 {
+		return nil
+	}
+	return m.onecloudControl.RunWithSession(oc, func(s *mcclient.ClientSession) error {
+		if _, err := onecloud.EnsureService(s, svcName, svcType); err != nil {
+			return errorswrap.Wrapf(err, "ensure service %q", svcName)
+		}
+		return onecloud.InitServiceConfig(s, svcName, remote)
+	})
+}
+
 func (m *ComponentManager) syncConfigMap(
 	oc *v1alpha1.OnecloudCluster,
 	f cloudComponentFactory,
@@ -285,6 +331,19 @@ func (m *ComponentManager) syncConfigMap(
 				return errorswrap.Wrap(err, "RunWithSession")
 			}
 		}
+	}
+	if f.IsDisabled(oc) {
+		// A disabled component has no running service: its keystone service
+		// record and service config are not created or updated. The common
+		// service config is cluster-level and is seeded by keystone's
+		// SystemInit.
+		log.Debugf("component %s is disabled, skip sync service config", f.GetComponentType())
+	} else if err := m.syncServiceConfig(oc, f.GetComponentType(), clustercfg); err != nil {
+		// Best-effort: the ConfigMap already carries the operator-set remote
+		// options and the service reloads the service config at runtime, so a
+		// failure here must not block the ConfigMap write or the remaining
+		// components. It is retried on the next reconcile.
+		log.Warningf("sync service config for component %s: %s", f.GetComponentType(), err)
 	}
 	syncCmfunc := func() error {
 		cfgMap, forceUpdate, err := cfgMapFactory(oc, clustercfg, zone)
@@ -709,7 +768,12 @@ func (m *ComponentManager) newConfigMap(componentType v1alpha1.ComponentType, zo
 }
 
 func (m *ComponentManager) newServiceConfigMap(cType v1alpha1.ComponentType, zone string, oc *v1alpha1.OnecloudCluster, opt interface{}) *corev1.ConfigMap {
-	configYaml := jsonutils.Marshal(opt).YAMLString()
+	// The service can load options, which are allowed to be stored in the
+	// keystone service config, from the remote service config: only service
+	// config components keep the filtered local options in the ConfigMap, the
+	// rest need the full config (see ComponentConfigYAML). The docker-compose
+	// service init writes the same content to the config file.
+	configYaml := component.ComponentConfigYAML(cType, opt)
 	return m.newConfigMap(cType, zone, oc, configYaml)
 }
 

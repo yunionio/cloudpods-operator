@@ -24,8 +24,8 @@ import (
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type billingManager struct {
@@ -77,11 +77,7 @@ func (b *billingManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v1al
 }
 
 func (b *billingManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(man,
-		v1alpha1.BillingComponentType,
-		constants.ServiceNameBilling,
-		constants.ServiceTypeBilling,
-		man.GetCluster().Spec.Billing.Service.NodePort, "")
+	return component.NewBilling().GetPhaseControl(man)
 }
 
 func (b *billingManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) []*corev1.Service {
@@ -89,29 +85,10 @@ func (b *billingManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.
 }
 
 func (b *billingManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &option.CommonDBOptions{}
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeBilling); err != nil {
+	opt, err := component.NewBilling().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-
-	config := cfg.Billing
-
-	switch oc.Spec.GetDbEngine(oc.Spec.Billing.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetClickhouseOptions(&opt.DBOptions, oc.Spec.Clickhouse, config.ClickhouseConf)
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-
-	// TODO: fix this
-	// opt.AutoSyncTable = true
-	opt.Port = config.Port
 
 	return b.newServiceConfigMap(v1alpha1.BillingComponentType, "", oc, opt), false, nil
 }
