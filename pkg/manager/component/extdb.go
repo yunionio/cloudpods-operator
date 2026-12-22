@@ -18,15 +18,14 @@ import (
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	common_options "yunion.io/x/onecloud/pkg/cloudcommon/options"
 	"yunion.io/x/onecloud/pkg/mcclient"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/constants"
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type extdbManager struct {
@@ -78,38 +77,15 @@ func (m *extdbManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v1alph
 }
 
 func (m *extdbManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(man, v1alpha1.ExtdbComponentType,
-		constants.ServiceNameExtdb, constants.ServiceTypeExtdb,
-		man.GetCluster().Spec.Extdb.Service.NodePort, "")
-}
-
-type extdbOptions struct {
-	common_options.CommonOptions
-	common_options.DBOptions
+	return component.NewExtdb().GetPhaseControl(man)
 }
 
 func (m *extdbManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &extdbOptions{}
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeExtdb); err != nil {
+	opt, err := component.NewExtdb().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.Extdb
 
-	switch oc.Spec.GetDbEngine(oc.Spec.Extdb.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetClickhouseOptions(&opt.DBOptions, oc.Spec.Clickhouse, config.ClickhouseConf)
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-
-	opt.AutoSyncTable = true
-	opt.Port = config.Port
 	return m.newServiceConfigMap(v1alpha1.ExtdbComponentType, "", oc, opt), false, nil
 }
 
