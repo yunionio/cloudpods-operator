@@ -76,7 +76,7 @@ func (conn *Connection) IsUserExists(username string) (bool, error) {
 func (conn *Connection) checkCount(sql string) (int, error) {
 	var count int
 	if err := conn.db.QueryRow(sql).Scan(&count); err != nil {
-		return -1, errors.Wrapf(err, sql)
+		return -1, errors.Wrap(err, sql)
 	}
 	return count, nil
 }
