@@ -323,7 +323,7 @@ func (c *Controller) updateDeployment(old, cur interface{}) {
 	if oc == nil {
 		return
 	}
-	klog.V(4).Infof("Deployment %s/%s updated, %+v -> %+v: %s/%s", ns, deployName, oldDeploy.Spec, curDeploy.Spec)
+	klog.V(4).Infof("Deployment %s/%s updated, %+v -> %+v", ns, deployName, oldDeploy.Spec, curDeploy.Spec)
 	c.enqueueCluster(oc)
 }
 

@@ -15,20 +15,17 @@
 package component
 
 import (
-	"path"
-
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"yunion.io/x/onecloud/pkg/apimap/options"
 	"yunion.io/x/onecloud/pkg/mcclient"
 
 	"yunion.io/x/onecloud-operator/pkg/apis/constants"
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type apiMapManager struct {
@@ -69,26 +66,16 @@ func (m *apiMapManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v1alp
 }
 
 func (m *apiMapManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opts := options.GetOptions()
-	if err := option.SetOptionsDefault(opts, constants.ServiceTypeApiMap); err != nil {
+	opt, err := component.NewApiMap().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.ApiMap
-	option.SetOptionsServiceTLS(&opts.BaseOptions, false)
-	option.SetServiceCommonOptions(&opts.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-	opts.SslCertfile = path.Join(constants.CertDir, constants.ServiceCertName)
-	opts.SslKeyfile = path.Join(constants.CertDir, constants.ServiceKeyName)
-	opts.Port = constants.ApiMapPort
-	return m.newServiceConfigMap(v1alpha1.ApiMapComponentType, "", oc, opts), false, nil
-	// return m.shouldSyncConfigmap(oc, v1alpha1.ApiMapComponentType, opts, nil)
+
+	return m.newServiceConfigMap(v1alpha1.ApiMapComponentType, "", oc, opt), false, nil
 }
 
 func (m *apiMapManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(man,
-		v1alpha1.ApiMapComponentType,
-		constants.ServiceNameApiMap,
-		constants.ServiceTypeApiMap,
-		man.GetCluster().Spec.ApiMap.Service.NodePort, "")
+	return component.NewApiMap().GetPhaseControl(man)
 }
 
 func (m *apiMapManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) []*corev1.Service {
