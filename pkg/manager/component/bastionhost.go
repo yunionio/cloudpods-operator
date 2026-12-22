@@ -15,8 +15,6 @@
 package component
 
 import (
-	"path"
-
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
@@ -26,8 +24,8 @@ import (
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type bastionHostManager struct {
@@ -75,33 +73,15 @@ func (m *bastionHostManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *
 }
 
 func (m *bastionHostManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(man, v1alpha1.BastionHostComponentType,
-		constants.ServiceNameBastionHost, constants.ServiceTypeBastionHost,
-		man.GetCluster().Spec.BastionHost.Service.NodePort, "")
+	return component.NewBastionHost().GetPhaseControl(man)
 }
 
 func (m *bastionHostManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &option.CommonDBOptions{}
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeBastionHost); err != nil {
+	opt, err := component.NewBastionHost().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.BastionHost
 
-	switch oc.Spec.GetDbEngine(oc.Spec.BastionHost.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceCommonOptions, cfg.CommonConfig)
-	// opt.AutoSyncTable = true
-	opt.SslCertfile = path.Join(constants.CertDir, constants.ServiceCertName)
-	opt.SslKeyfile = path.Join(constants.CertDir, constants.ServiceKeyName)
-	opt.Port = config.Port
 	return m.newServiceConfigMap(v1alpha1.BastionHostComponentType, "", oc, opt), false, nil
 }
 
