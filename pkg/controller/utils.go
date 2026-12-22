@@ -159,13 +159,13 @@ func recordResourceEvent(recorder record.EventRecorder, verb string, oc *v1alpha
 		if !k8sutil.GetClusterVersion().IsGreatOrEqualThanV120() {
 			recorder.Event(oc, corev1.EventTypeNormal, reason, message)
 		}
-		log.Infof(message)
+		log.Infoln(message)
 	} else {
 		reason := fmt.Sprintf("Failed%s", strings.Title(verb))
 		message := fmt.Sprintf("%s %s %s in OnecloudCluster %s failed error: %s", strings.ToLower(verb), kind, resourceName, ocName, err)
 		if !k8sutil.GetClusterVersion().IsGreatOrEqualThanV120() {
 			recorder.Event(oc, corev1.EventTypeWarning, reason, message)
 		}
-		log.Errorf(message)
+		log.Errorln(message)
 	}
 }
