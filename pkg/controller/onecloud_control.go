@@ -693,7 +693,7 @@ func doPolicyRoleInit(s *mcclient.ClientSession) error {
 	for i := range locale.RoleDefinitions {
 		err := createOrUpdateRole(s, locale.RoleDefinitions[i])
 		if err != nil {
-			log.Warningf("createOrUpdateRole %s fail %s", locale.RoleDefinitions[i], err)
+			log.Warningf("createOrUpdateRole %s fail %s", locale.RoleDefinitions[i].Name, err)
 		}
 	}
 	// update policy quota

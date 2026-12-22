@@ -104,13 +104,13 @@ func (c *clusterControl) recordClusterEvent(verb string, oc *v1alpha1.OnecloudCl
 		if !k8sutil.GetClusterVersion().IsGreatOrEqualThanV120() {
 			c.recorder.Event(oc, corev1.EventTypeNormal, reason, msg)
 		}
-		log.Infof(msg)
+		log.Infoln(msg)
 	} else {
 		reason := fmt.Sprintf("Failed%s", strings.Title(verb))
 		msg := fmt.Sprintf("%s OnecloudCluster %s failed error: %s", strings.ToLower(verb), ocName, err)
 		if !k8sutil.GetClusterVersion().IsGreatOrEqualThanV120() {
 			c.recorder.Event(oc, corev1.EventTypeWarning, reason, msg)
 		}
-		log.Errorf(msg)
+		log.Errorln(msg)
 	}
 }
