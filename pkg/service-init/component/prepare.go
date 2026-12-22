@@ -284,7 +284,7 @@ func (m *prepareManager) syncComponentConfig(
 	case string:
 		optContent = opt.(string)
 	default:
-		optContent = jsonutils.Marshal(opt).YAMLString()
+		optContent = ComponentConfigYAML(cpnt.GetType(), opt)
 	}
 	if err := os.WriteFile(
 		cfgFilePath,

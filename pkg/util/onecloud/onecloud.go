@@ -1057,3 +1057,67 @@ func EnsureLLMSku(s *mcclient.ClientSession, input llmapi.LLMSkuCreateInput) (js
 		return CreateLLMSku(s, input)
 	})
 }
+
+// buildServiceConfigUpdateParams builds the request body of the service
+// config update action. Only options that are missing from the current
+// config are included: the operator seeds each option it manages once, and
+// afterwards the value belongs to whoever set it last (the user through
+// climc service-config-edit, or the service upload), so an existing value
+// is kept as is even when it differs from the operator's. It returns nil
+// values when there is nothing to seed.
+func buildServiceConfigUpdateParams(config *jsonutils.JSONDict, current *jsonutils.JSONDict) (*jsonutils.JSONDict, []string) {
+	values := jsonutils.NewDict()
+	changed := make([]string, 0)
+	for _, k := range config.SortedKeys() {
+		v, err := config.Get(k)
+		if err != nil {
+			continue
+		}
+		if current != nil && current.Contains(k) {
+			// Already present: seeded once, the value is managed from now on
+			// by the user (or by the service upload), not by the operator.
+			continue
+		}
+		values.Add(v, "config", "default", k)
+		changed = append(changed, k)
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	values.Set("action", jsonutils.NewString("update"))
+	return values, changed
+}
+
+// InitServiceConfig seeds the operator managed options of the service
+// config. It uses the update action so that options that are not present in
+// config are kept unchanged, and only adds the options which are missing
+// from the current config: each option is written once, and later changes
+// (by the user through climc service-config-edit, or by the service upload)
+// are not overwritten on subsequent reconciles.
+func InitServiceConfig(s *mcclient.ClientSession, service string, config *jsonutils.JSONDict) error {
+	if config == nil || config.Length() == 0 {
+		return nil
+	}
+	resp, err := identity.ServicesV3.GetSpecific(s, service, "config", nil)
+	if err != nil {
+		return errors.Wrapf(err, "get service %s config", service)
+	}
+	var current *jsonutils.JSONDict
+	if resp.Contains("config", "default") {
+		cur, err := resp.Get("config", "default")
+		if err == nil {
+			if curDict, ok := cur.(*jsonutils.JSONDict); ok {
+				current = curDict
+			}
+		}
+	}
+	values, changed := buildServiceConfigUpdateParams(config, current)
+	if values == nil {
+		return nil
+	}
+	if _, err := identity.ServicesV3.PerformAction(s, service, "config", values); err != nil {
+		return errors.Wrapf(err, "update service %s config", service)
+	}
+	log.Infof("update service %s config: %v", service, changed)
+	return nil
+}
