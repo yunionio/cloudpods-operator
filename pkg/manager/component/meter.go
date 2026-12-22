@@ -15,12 +15,9 @@
 package component
 
 import (
-	"path/filepath"
-
 	apps "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	common_options "yunion.io/x/onecloud/pkg/cloudcommon/options"
 	"yunion.io/x/onecloud/pkg/mcclient"
 	"yunion.io/x/pkg/errors"
 
@@ -28,8 +25,8 @@ import (
 	"yunion.io/x/onecloud-operator/pkg/apis/onecloud/v1alpha1"
 	"yunion.io/x/onecloud-operator/pkg/controller"
 	"yunion.io/x/onecloud-operator/pkg/manager"
+	"yunion.io/x/onecloud-operator/pkg/service-init/component"
 	"yunion.io/x/onecloud-operator/pkg/util/onecloud"
-	"yunion.io/x/onecloud-operator/pkg/util/option"
 )
 
 type meterManager struct {
@@ -82,57 +79,18 @@ func (m *meterManager) getCloudUser(cfg *v1alpha1.OnecloudClusterConfig) *v1alph
 }
 
 func (m *meterManager) getPhaseControl(man controller.ComponentManager, zone string) controller.PhaseControl {
-	return controller.NewRegisterEndpointComponent(man,
-		v1alpha1.MeterComponentType,
-		constants.ServiceNameMeter,
-		constants.ServiceTypeMeter,
-		man.GetCluster().Spec.Meter.Service.NodePort, "")
+	return component.NewMeter().GetPhaseControl(man)
 }
 
 func (m *meterManager) getService(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) []*corev1.Service {
 	return m.newSinglePortService(v1alpha1.MeterComponentType, oc, oc.Spec.Meter.Service.InternalOnly, int32(oc.Spec.Meter.Service.NodePort), int32(cfg.Meter.Port), oc.Spec.Meter.SlaveReplicas > 0)
 }
 
-type meterOptions struct {
-	common_options.CommonOptions
-	common_options.DBOptions
-
-	BillingFileDirectory    string
-	AwsRiPlanIdHandle       string
-	CloudratesFileDirectory string
-	InfluxdbMeterName       string
-	MonthlyBill             bool
-}
-
 func (m *meterManager) getConfigMap(oc *v1alpha1.OnecloudCluster, cfg *v1alpha1.OnecloudClusterConfig, zone string) (*corev1.ConfigMap, bool, error) {
-	opt := &meterOptions{}
-	if err := option.SetOptionsDefault(opt, constants.ServiceTypeMeter); err != nil {
+	opt, err := component.NewMeter().GetConfig(oc, cfg)
+	if err != nil {
 		return nil, false, err
 	}
-	config := cfg.Meter
-
-	switch oc.Spec.GetDbEngine(oc.Spec.Meter.DbEngine) {
-	case v1alpha1.DBEngineDameng:
-		option.SetDamengOptions(&opt.DBOptions, oc.Spec.Dameng, config.DB)
-	case v1alpha1.DBEngineMySQL:
-		fallthrough
-	default:
-		option.SetMysqlOptions(&opt.DBOptions, oc.Spec.Mysql, config.DB)
-	}
-
-	option.SetClickhouseOptions(&opt.DBOptions, oc.Spec.Clickhouse, config.ClickhouseConf)
-	option.SetOptionsServiceTLS(&opt.BaseOptions, false)
-	option.SetServiceCommonOptions(&opt.CommonOptions, oc, config.ServiceDBCommonOptions.ServiceCommonOptions, cfg.CommonConfig)
-
-	opt.BillingFileDirectory = filepath.Join(constants.MeterDataStore, constants.MeterBillingDataDir)
-	opt.CloudratesFileDirectory = filepath.Join(constants.MeterDataStore, constants.MeterRatesDataDir)
-	opt.AwsRiPlanIdHandle = constants.MeterAwsRiPlanIdHandle
-	opt.InfluxdbMeterName = constants.MeterInfluxDB
-	opt.MonthlyBill = constants.MeterMonthlyBill
-
-	// TODO: fix this
-	opt.AutoSyncTable = true
-	opt.Port = config.Port
 
 	return m.newServiceConfigMap(v1alpha1.MeterComponentType, "", oc, opt), false, nil
 }
