@@ -53,7 +53,7 @@ const (
 
 	DefaultOvnVersion   = "2.12.4"
 	DefaultOvnImageName = "openvswitch"
-	DefaultOvnImageTag  = DefaultOvnVersion + "-20260415"
+	DefaultOvnImageTag  = DefaultOvnVersion + "-20261223"
 
 	DefaultSdnAgentImageName = "sdnagent"
 
