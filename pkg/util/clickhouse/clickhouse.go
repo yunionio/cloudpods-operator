@@ -50,7 +50,10 @@ func (conn *Connection) IsDatabaseExists(db string) (bool, error) {
 }
 
 func (conn *Connection) checkMySQLGrant(username string) (bool, error) {
-	q := fmt.Sprintf("SELECT COUNT(*) FROM system.grants WHERE user_name = '%s' AND access_type = 'MYSQL'", username)
+	// ClickHouse < 26 stores GRANT MYSQL as access_type=MYSQL.
+	// ClickHouse 26+ with read/write grants stores the same privilege as
+	// access_type=READ/WRITE and access_object=MYSQL.
+	q := fmt.Sprintf("SELECT COUNT(*) FROM system.grants WHERE user_name = '%s' AND (access_type = 'MYSQL' OR (access_type IN ('READ', 'WRITE') AND access_object = 'MYSQL'))", username)
 	count, err := conn.checkCount(q)
 	if err != nil {
 		return false, errors.Wrap(err, "check user exist")
